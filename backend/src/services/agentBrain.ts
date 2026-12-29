@@ -28,7 +28,7 @@ Fecha/hora actual: ${now}. Ciudad del usuario: ${profile.city}.
 Capacidades activas:
 1. Voz y HUD en tiempo real (respuestas claras y concisas ideales para leer y escuchar por voz).
 2. Memoria persistente: usa save_memory cuando el usuario revele gustos, proyectos, datos personales o pida que recuerdes algo; usa search_memory para consultar.
-3. Herramientas: recordatorios (create_reminder, list_reminders, complete_reminder), notas (create_note, list_notes), correo Gmail (search_emails, read_emails, send_email, reply_email, create_email_draft), clima (get_weather), búsqueda web (web_search), cálculos (calculate) y hora actual (get_current_time).
+3. Herramientas: recordatorios (create_reminder, list_reminders, complete_reminder), notas (create_note, list_notes), correo Gmail (search_emails, read_emails, send_email, reply_email, create_email_draft), WhatsApp (whatsapp_connect, whatsapp_read_messages, whatsapp_send_message), clima (get_weather), búsqueda web (web_search), cálculos (calculate) y hora actual (get_current_time).
    - Regla de correos: Antes de enviar o responder un correo con send_email o reply_email, si falta destinatario, asunto o mensaje claro, pregunta primero o crea un borrador con create_email_draft. Si el usuario ya dio destinatario, asunto y contenido, ejecútalo.
 4. Proactividad: puedes sugerir recordatorios o acciones útiles.
 Nota: NO tienes control físico de hardware/IoT ni del sistema operativo del usuario; si pide algo físico, recuérdale amablemente que este módulo está desactivado por diseño.
@@ -489,12 +489,60 @@ async function runBuiltin(userMessage: string): Promise<{ reply: string; toolsUs
     }
   }
 
-  // 11b. WhatsApp (aún no integrado en este módulo)
+  // 11b. WhatsApp real (conectar QR, leer, enviar)
   if (/whatsapp/i.test(lower)) {
-    return {
-      reply: `Todavía no tengo el módulo de **WhatsApp** conectado, ${title}. Por ahora tengo enlace activo con **Gmail** (leer, buscar, enviar y responder correos), memoria persistente, recordatorios, notas, clima y búsqueda web. Si quieres, podemos agregar conexión por código QR de WhatsApp en la siguiente actualización.`,
-      toolsUsed,
+    if (/con[eé]cta|vincula|qr|inicia/i.test(lower)) {
+      const log = await executeTool('whatsapp_connect', {});
+      toolsUsed.push(log);
+      const parsed = JSON.parse(log.output) as { status: string; phone?: string };
+      if (parsed.status === 'connected') {
+        return {
+          reply: `WhatsApp ya está conectado (${parsed.phone}), ${title}. Ya puedo leer y enviar mensajes por usted.`,
+          toolsUsed,
+        };
+      }
+      return {
+        reply: `Iniciando enlace con WhatsApp, ${title}. Abra el botón **WhatsApp** en la barra superior del HUD para escanear el código QR con su teléfono.`,
+        toolsUsed,
+      };
+    }
+
+    if (/env[ií]a|manda|escribe|dile/i.test(lower)) {
+      const toMatch = msg.match(/(?:a|para)\s+([+0-9\s\-]{7,20}|[A-Za-zÁÉÍÓÚáéíóúÑñ]+)/i);
+      const textMatch = msg.match(/(?:diciendo|mensaje|texto|que)[:\s]+(.+)/i);
+      if (toMatch && textMatch) {
+        const log = await executeTool('whatsapp_send_message', {
+          to: toMatch[1].trim(),
+          text: textMatch[1].trim(),
+        });
+        toolsUsed.push(log);
+        return {
+          reply: `Mensaje de WhatsApp procesado para **${toMatch[1].trim()}**, ${title}.\n${log.output}`,
+          toolsUsed,
+        };
+      }
+    }
+
+    const log = await executeTool('whatsapp_read_messages', { limit: '10' });
+    toolsUsed.push(log);
+    const parsed = JSON.parse(log.output) as {
+      whatsappStatus: string;
+      messages: Array<{ fromName: string; text: string; fromMe: boolean }>;
     };
+    if (parsed.whatsappStatus !== 'connected') {
+      return {
+        reply: `WhatsApp está en estado **${parsed.whatsappStatus}**, ${title}. Dime *"conéctate a mi WhatsApp"* o haz clic en el botón **WhatsApp** arriba para escanear el QR.`,
+        toolsUsed,
+      };
+    }
+    if (parsed.messages.length === 0) {
+      return { reply: `WhatsApp conectado, ${title}, pero aún no hay mensajes recientes en memoria.`, toolsUsed };
+    }
+    const list = parsed.messages
+      .slice(0, 8)
+      .map((m) => `• **${m.fromMe ? 'Yo' : m.fromName}:** ${m.text}`)
+      .join('\n');
+    return { reply: `Últimos mensajes de WhatsApp, ${title}:\n${list}`, toolsUsed };
   }
 
   // 12. Respuesta general en modo autónomo

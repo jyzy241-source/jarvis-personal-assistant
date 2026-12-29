@@ -1,1 +1,1 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/types.ts","./src/components/ArcReactor.tsx","./src/components/SettingsModal.tsx"],"version":"5.9.3"}
+{"root":["./src/App.tsx","./src/main.tsx","./src/types.ts","./src/components/ArcReactor.tsx","./src/components/SettingsModal.tsx","./src/components/WhatsAppModal.tsx"],"version":"5.9.3"}

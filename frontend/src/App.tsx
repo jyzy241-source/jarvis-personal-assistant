@@ -16,9 +16,11 @@ import {
   Wrench,
   Zap,
   RotateCcw,
+  MessageSquare,
 } from 'lucide-react';
 import { ArcReactor } from './components/ArcReactor';
 import { SettingsModal } from './components/SettingsModal';
+import { WhatsAppModal, WhatsAppStatusState } from './components/WhatsAppModal';
 import {
   ChatMessage,
   ConfigSummary,
@@ -87,6 +89,14 @@ export default function App() {
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [wsConnected, setWsConnected] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showWhatsApp, setShowWhatsApp] = useState(false);
+  const [waStatus, setWaStatus] = useState<WhatsAppStatusState>({
+    status: 'disconnected',
+    qrDataUrl: null,
+    phone: null,
+    recentCount: 0,
+    lastError: null,
+  });
   const [rightTab, setRightTab] = useState<'memories' | 'notes'>('memories');
   const [newMemoryText, setNewMemoryText] = useState('');
   const [newReminderText, setNewReminderText] = useState('');
@@ -170,6 +180,8 @@ export default function App() {
           if (data.event.speak) {
             speakText(data.event.message);
           }
+        } else if (data.type === 'whatsapp_status' && data.whatsapp) {
+          setWaStatus(data.whatsapp);
         }
       } catch {
         // ignore malformed ws message
@@ -402,6 +414,34 @@ export default function App() {
             <Clock size={13} />
             {clock.toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowWhatsApp(true)}
+            style={{
+              background:
+                waStatus.status === 'connected'
+                  ? 'rgba(16, 185, 129, 0.16)'
+                  : 'rgba(15, 23, 42, 0.8)',
+              border: `1px solid ${
+                waStatus.status === 'connected'
+                  ? 'rgba(16, 185, 129, 0.45)'
+                  : 'rgba(34, 211, 238, 0.25)'
+              }`,
+              color: waStatus.status === 'connected' ? '#10b981' : '#cbd5e1',
+              borderRadius: 8,
+              padding: '6px 11px',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <MessageSquare size={13} />
+            {waStatus.status === 'connected' ? 'WhatsApp ON' : 'WhatsApp'}
+          </button>
 
           <button
             type="button"
@@ -1089,6 +1129,21 @@ export default function App() {
           config={config}
           onClose={() => setShowSettings(false)}
           onSave={handleSaveSettings}
+        />
+      )}
+
+      {showWhatsApp && (
+        <WhatsAppModal
+          wa={waStatus}
+          onClose={() => setShowWhatsApp(false)}
+          onConnect={async () => {
+            const res = await fetch('/api/whatsapp/connect', { method: 'POST' });
+            if (res.ok) setWaStatus(await res.json());
+          }}
+          onDisconnect={async () => {
+            const res = await fetch('/api/whatsapp/disconnect', { method: 'POST' });
+            if (res.ok) setWaStatus(await res.json());
+          }}
         />
       )}
     </div>

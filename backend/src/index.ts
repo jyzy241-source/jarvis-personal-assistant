@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { memoryStore } from './services/memoryStore';
 import { processUserMessage } from './services/agentBrain';
 import { ProactiveEngine } from './services/proactiveEngine';
+import { whatsappService } from './services/whatsappService';
 import { parseDueTime } from './tools';
 import { ProactiveEvent } from './types';
 
@@ -31,17 +32,31 @@ wss.on('connection', (ws) => {
       timestamp: new Date().toISOString(),
     })
   );
+  ws.send(
+    JSON.stringify({
+      type: 'whatsapp_status',
+      whatsapp: whatsappService.getStatus(),
+    })
+  );
   ws.on('close', () => clients.delete(ws));
 });
 
-function broadcastEvent(event: ProactiveEvent): void {
-  const payload = JSON.stringify({ type: 'proactive', event });
+function broadcastJson(data: unknown): void {
+  const payload = JSON.stringify(data);
   for (const client of clients) {
     if (client.readyState === WebSocket.OPEN) {
       client.send(payload);
     }
   }
 }
+
+function broadcastEvent(event: ProactiveEvent): void {
+  broadcastJson({ type: 'proactive', event });
+}
+
+whatsappService.onStatusChange((status) => {
+  broadcastJson({ type: 'whatsapp_status', whatsapp: status });
+});
 
 const proactiveEngine = new ProactiveEngine(broadcastEvent);
 proactiveEngine.start();
@@ -196,6 +211,24 @@ app.post('/api/config', (req, res) => {
     profile: memoryStore.getProfile(),
     provider: memoryStore.getRuntimeConfig().provider,
   });
+});
+
+// WhatsApp
+app.get('/api/whatsapp/status', (_req, res) => {
+  res.json({
+    ...whatsappService.getStatus(),
+    messages: whatsappService.getRecentMessages(15),
+  });
+});
+
+app.post('/api/whatsapp/connect', async (_req, res) => {
+  const status = await whatsappService.connect();
+  res.json(status);
+});
+
+app.post('/api/whatsapp/disconnect', async (_req, res) => {
+  const status = await whatsappService.disconnect();
+  res.json(status);
 });
 
 // Serve built frontend in production (Docker)

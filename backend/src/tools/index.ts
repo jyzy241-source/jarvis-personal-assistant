@@ -1,6 +1,7 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { memoryStore } from '../services/memoryStore';
+import { whatsappService } from '../services/whatsappService';
 import { ToolExecutionLog } from '../types';
 
 const execFileAsync = promisify(execFile);
@@ -502,6 +503,57 @@ export const jarvisTools: ToolDefinition[] = [
         body,
       ]);
       return JSON.stringify({ status: 'draft_created', to, subject, detail: out });
+    },
+  },
+  {
+    name: 'whatsapp_connect',
+    description: 'Inicia la conexión de WhatsApp y genera el código QR en el HUD para vincular el teléfono.',
+    parameters: {
+      type: 'object',
+      properties: {},
+    },
+    execute: async () => {
+      const status = await whatsappService.connect();
+      return JSON.stringify({
+        status: status.status,
+        phone: status.phone,
+        hasQr: Boolean(status.qrDataUrl),
+      });
+    },
+  },
+  {
+    name: 'whatsapp_read_messages',
+    description: 'Lee los mensajes recientes recibidos o enviados en WhatsApp.',
+    parameters: {
+      type: 'object',
+      properties: {
+        limit: { type: 'string', description: 'Número máximo de mensajes recientes (por defecto "10").' },
+      },
+    },
+    execute: async (args) => {
+      const limit = Math.min(30, Math.max(1, Number(args.limit) || 10));
+      const status = whatsappService.getStatus();
+      const messages = whatsappService.getRecentMessages(limit);
+      return JSON.stringify({ whatsappStatus: status.status, count: messages.length, messages });
+    },
+  },
+  {
+    name: 'whatsapp_send_message',
+    description: 'Envía un mensaje de WhatsApp a un número (con código de país, ej. 18095551234) o contacto reciente.',
+    parameters: {
+      type: 'object',
+      properties: {
+        to: { type: 'string', description: 'Número con código de país o nombre de contacto reciente.' },
+        text: { type: 'string', description: 'Texto del mensaje a enviar.' },
+      },
+      required: ['to', 'text'],
+    },
+    execute: async (args) => {
+      const to = String(args.to || '').trim();
+      const text = String(args.text || '').trim();
+      if (!to || !text) return 'Error: se requiere destinatario (to) y texto (text).';
+      const sent = await whatsappService.sendText(to, text);
+      return JSON.stringify({ status: 'sent', ...sent });
     },
   },
 ];
