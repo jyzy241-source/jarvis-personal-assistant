@@ -1,0 +1,132 @@
+:root {
+  --bg-void: #030712;
+  --bg-panel: rgba(8, 16, 32, 0.78);
+  --bg-panel-solid: #0a1428;
+  --border-cyan: rgba(34, 211, 238, 0.22);
+  --border-cyan-strong: rgba(34, 211, 238, 0.55);
+  --cyan: #22d3ee;
+  --cyan-glow: rgba(34, 211, 238, 0.35);
+  --amber: #f59e0b;
+  --amber-glow: rgba(245, 158, 11, 0.35);
+  --emerald: #10b981;
+  --rose: #f43f5e;
+  --text-primary: #e2e8f0;
+  --text-muted: #94a3b8;
+  --font-display: 'Orbitron', sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+body {
+  background-image:
+    radial-gradient(circle at 50% 0%, rgba(34, 211, 238, 0.12), transparent 55%),
+    radial-gradient(circle at 15% 85%, rgba(14, 165, 233, 0.08), transparent 45%),
+    linear-gradient(rgba(34, 211, 238, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.03) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+}
+
+.hud-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-cyan);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(34, 211, 238, 0.04);
+  border-radius: 12px;
+}
+
+.hud-title {
+  font-family: var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.4);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(34, 211, 238, 0.3);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(34, 211, 238, 0.55);
+}
+
+/* Arc Reactor Animations */
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes spinReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes pulseCore {
+  0%,
+  100% {
+    transform: scale(0.96);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.reactor-ring-outer {
+  animation: spinSlow 18s linear infinite;
+}
+
+.reactor-ring-inner {
+  animation: spinReverse 11s linear infinite;
+}
+
+.reactor-listening .reactor-ring-outer {
+  animation: spinSlow 4s linear infinite;
+}
+
+.reactor-thinking .reactor-ring-inner {
+  animation: spinReverse 2.2s linear infinite;
+}
+
+.reactor-speaking .reactor-core {
+  animation: pulseCore 0.65s ease-in-out infinite;
+}
+
+.reactor-idle .reactor-core {
+  animation: pulseCore 3s ease-in-out infinite;
+}

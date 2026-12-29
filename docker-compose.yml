@@ -1,0 +1,14 @@
+services:
+  jarvis:
+    build: .
+    container_name: jarvis-core
+    ports:
+      - "3001:3001"
+    env_file:
+      - ./backend/.env
+    volumes:
+      - jarvis_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  jarvis_data:
