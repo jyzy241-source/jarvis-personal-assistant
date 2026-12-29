@@ -256,12 +256,21 @@ async function runOllama(userMessage: string): Promise<{ reply: string; toolsUse
 async function runBuiltin(userMessage: string): Promise<{ reply: string; toolsUsed: ToolExecutionLog[] }> {
   const profile = memoryStore.getProfile();
   const title = profile.title || 'Señor';
-  const msg = userMessage.trim();
+  // Quitar palabra de activación ("Jarvis, ...", "Oye Jarvis ...") antes de analizar la intención
+  const stripped = userMessage
+    .trim()
+    .replace(/^(?:(?:hey|oye|hola)\s+)?j\.?a\.?r\.?v\.?i\.?s\.?\s*[,.:;!\-]*\s*/i, '')
+    .trim();
+  const msg = stripped || userMessage.trim();
   const lower = msg.toLowerCase();
   const toolsUsed: ToolExecutionLog[] = [];
 
-  // 1. Saludos / identidad
-  if (/^(hola|buenos d[ií]as|buenas tardes|buenas noches|hey|jarvis|qu[eé] tal)\b/i.test(lower) && lower.length < 35) {
+  // 1. Saludos puros / identidad
+  if (
+    !stripped ||
+    (/^(hola|buenos d[ií]as|buenas tardes|buenas noches|hey|qu[eé] tal|est[aá]s ah[ií])\b/i.test(lower) &&
+      lower.length < 30)
+  ) {
     const pending = memoryStore.listReminders(false).length;
     const memoriesCount = memoryStore.listMemories().length;
     return {
@@ -478,6 +487,14 @@ async function runBuiltin(userMessage: string): Promise<{ reply: string; toolsUs
         toolsUsed,
       };
     }
+  }
+
+  // 11b. WhatsApp (aún no integrado en este módulo)
+  if (/whatsapp/i.test(lower)) {
+    return {
+      reply: `Todavía no tengo el módulo de **WhatsApp** conectado, ${title}. Por ahora tengo enlace activo con **Gmail** (leer, buscar, enviar y responder correos), memoria persistente, recordatorios, notas, clima y búsqueda web. Si quieres, podemos agregar conexión por código QR de WhatsApp en la siguiente actualización.`,
+      toolsUsed,
+    };
   }
 
   // 12. Respuesta general en modo autónomo
