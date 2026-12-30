@@ -84,7 +84,7 @@ app.get('/api/state', (_req, res) => {
     config: {
       provider: cfg.provider,
       openaiModel: cfg.openaiModel || 'gpt-4o-mini',
-      geminiModel: cfg.geminiModel || 'gemini-2.5-flash',
+      geminiModel: cfg.geminiModel || 'gemini-3.5-flash-lite',
       ollamaBaseUrl: cfg.ollamaBaseUrl || '',
       ollamaModel: cfg.ollamaModel || 'llama3.2',
       hasOpenaiKey: Boolean(cfg.openaiApiKey),
@@ -222,8 +222,16 @@ app.get('/api/whatsapp/status', (_req, res) => {
 });
 
 app.post('/api/whatsapp/connect', async (_req, res) => {
-  const status = await whatsappService.connect();
-  res.json(status);
+  try {
+    const status = await whatsappService.connect();
+    res.json(status);
+  } catch (err) {
+    console.error('WhatsApp connect error:', err);
+    res.status(500).json({
+      error: err instanceof Error ? err.message : String(err),
+      status: whatsappService.getStatus(),
+    });
+  }
 });
 
 app.post('/api/whatsapp/disconnect', async (_req, res) => {

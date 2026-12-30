@@ -32,6 +32,7 @@ import {
 } from './types';
 
 interface SpeechRecognitionEventLike {
+  resultIndex?: number;
   results: {
     [index: number]: {
       [index: number]: { transcript: string };
@@ -73,7 +74,7 @@ export default function App() {
   const [config, setConfig] = useState<ConfigSummary>({
     provider: 'builtin',
     openaiModel: 'gpt-4o-mini',
-    geminiModel: 'gemini-2.5-flash',
+    geminiModel: 'gemini-3.5-flash-lite',
     ollamaBaseUrl: '',
     ollamaModel: 'llama3.2',
     hasOpenaiKey: false,
@@ -105,6 +106,9 @@ export default function App() {
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const wakeWordEnabledRef = useRef(true);
+  const wakeArmedRef = useRef(false);
+  const recognitionStartingRef = useRef(false);
   const voiceEnabledRef = useRef(voiceEnabled);
   voiceEnabledRef.current = voiceEnabled;
 
@@ -121,18 +125,25 @@ export default function App() {
     }
     const clean = text.replace(/\*\*/g, '').replace(/[•*`#]/g, '');
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(clean);
-    utterance.lang = 'es-ES';
-    utterance.rate = 1.03;
-    utterance.pitch = 0.95;
     const voices = window.speechSynthesis.getVoices();
     const esVoice = voices.find((v) => v.lang.startsWith('es'));
-    if (esVoice) utterance.voice = esVoice;
-
-    utterance.onstart = () => setStatus('speaking');
-    utterance.onend = () => setStatus((prev) => (prev === 'speaking' ? 'idle' : prev));
-    utterance.onerror = () => setStatus((prev) => (prev === 'speaking' ? 'idle' : prev));
-    window.speechSynthesis.speak(utterance);
+    const chunks = clean.match(/[^.!?\n]+[.!?]?/g) || [clean];
+    const speakChunk = (index: number) => {
+      if (index >= chunks.length || !voiceEnabledRef.current) {
+        setStatus((prev) => (prev === 'speaking' ? 'idle' : prev));
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(chunks[index].trim());
+      utterance.lang = 'es-ES';
+      utterance.rate = 1.03;
+      utterance.pitch = 0.95;
+      if (esVoice) utterance.voice = esVoice;
+      utterance.onstart = () => setStatus('speaking');
+      utterance.onend = () => speakChunk(index + 1);
+      utterance.onerror = () => setStatus((prev) => (prev === 'speaking' ? 'idle' : prev));
+      window.speechSynthesis.speak(utterance);
+    };
+    speakChunk(0);
   }, []);
 
   const loadState = useCallback(async () => {
@@ -252,6 +263,7 @@ export default function App() {
   const toggleListening = () => {
     if (!speechSupported) return;
     if (status === 'listening') {
+      wakeWordEnabledRef.current = false;
       recognitionRef.current?.stop();
       setStatus('idle');
       return;
@@ -263,23 +275,76 @@ export default function App() {
         .webkitSpeechRecognition;
 
     const recognition = new SpeechRec();
+    wakeWordEnabledRef.current = true;
     recognition.lang = 'es-ES';
-    recognition.interimResults = false;
-    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.continuous = true;
 
     recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript;
-      if (transcript) {
+      // Cualquier voz del usuario interrumpe inmediatamente la respuesta hablada.
+      if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+      }
+      const transcript = Array.from(event.results)
+        .slice(event.resultIndex || 0)
+        .map((result) => result[0]?.transcript || '')
+        .join(' ')
+        .trim();
+      if (!transcript || !event.results[event.results.length - 1]?.isFinal) return;
+
+      const wakeMatch = transcript.match(/\bjarvis\b[,:;.!\s-]*(.*)$/i);
+      if (wakeMatch) {
+        const command = wakeMatch[1].trim();
+        if (command) {
+          wakeArmedRef.current = false;
+          void sendMessage(command);
+        } else {
+          wakeArmedRef.current = true;
+          speakText('A sus órdenes.');
+        }
+        return;
+      }
+
+      // En algunos navegadores "Jarvis" y el mandato llegan como resultados
+      // separados. En ese caso ejecutamos la siguiente frase.
+      if (wakeArmedRef.current) {
+        wakeArmedRef.current = false;
         void sendMessage(transcript);
       }
     };
-    recognition.onerror = () => setStatus('idle');
-    recognition.onend = () => setStatus((prev) => (prev === 'listening' ? 'idle' : prev));
+    recognition.onerror = () => {
+      recognitionStartingRef.current = false;
+      setStatus('idle');
+    };
+    recognition.onend = () => {
+      recognitionStartingRef.current = false;
+      if (wakeWordEnabledRef.current) {
+        window.setTimeout(() => {
+          try {
+            recognitionStartingRef.current = true;
+            recognition.start();
+            setStatus('listening');
+          } catch {
+            recognitionStartingRef.current = false;
+          }
+        }, 250);
+      } else {
+        setStatus((prev) => (prev === 'listening' ? 'idle' : prev));
+      }
+    };
 
     recognitionRef.current = recognition;
     setStatus('listening');
     recognition.start();
   };
+
+  // Modo manos libres: intenta activar el micrófono automáticamente. El navegador
+  // puede exigir permiso la primera vez; después queda escuchando la palabra clave.
+  useEffect(() => {
+    if (!speechSupported || recognitionRef.current) return;
+    const timer = window.setTimeout(() => toggleListening(), 700);
+    return () => window.clearTimeout(timer);
+  }, [speechSupported]);
 
   const triggerBriefing = async () => {
     setStatus('thinking');
@@ -1138,7 +1203,27 @@ export default function App() {
           onClose={() => setShowWhatsApp(false)}
           onConnect={async () => {
             const res = await fetch('/api/whatsapp/connect', { method: 'POST' });
-            if (res.ok) setWaStatus(await res.json());
+            const data = await res.json().catch(() => null);
+            if (!res.ok) {
+              setWaStatus((current) => ({
+                ...current,
+                status: 'disconnected',
+                lastError: data?.error || `No se pudo iniciar WhatsApp (${res.status}).`,
+              }));
+              return;
+            }
+            setWaStatus(data);
+            // El QR llega unos milisegundos después mediante Baileys/WebSocket.
+            // Consultamos también por HTTP para que funcione aunque el WebSocket
+            // del navegador todavía no se haya conectado.
+            for (let attempt = 0; attempt < 12; attempt += 1) {
+              await new Promise((resolve) => window.setTimeout(resolve, 1000));
+              const statusRes = await fetch('/api/whatsapp/status');
+              if (!statusRes.ok) continue;
+              const status = await statusRes.json();
+              setWaStatus(status);
+              if (status.status === 'qr_ready' || status.status === 'connected' || status.lastError) break;
+            }
           }}
           onDisconnect={async () => {
             const res = await fetch('/api/whatsapp/disconnect', { method: 'POST' });

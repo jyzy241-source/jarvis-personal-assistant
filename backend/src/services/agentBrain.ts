@@ -135,7 +135,7 @@ async function runOpenAI(userMessage: string): Promise<{ reply: string; toolsUse
 async function runGemini(userMessage: string): Promise<{ reply: string; toolsUsed: ToolExecutionLog[] }> {
   const config = memoryStore.getRuntimeConfig();
   const apiKey = config.geminiApiKey;
-  const model = config.geminiModel || 'gemini-2.5-flash';
+  const model = config.geminiModel || 'gemini-3.5-flash-lite';
   const toolsUsed: ToolExecutionLog[] = [];
 
   const history = memoryStore
@@ -176,6 +176,10 @@ async function runGemini(userMessage: string): Promise<{ reply: string; toolsUse
 
     if (!res.ok) {
       const errText = await res.text();
+      if (res.status === 503 && step < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 1200 * (step + 1)));
+        continue;
+      }
       throw new Error(`Gemini API error (${res.status}): ${errText}`);
     }
 

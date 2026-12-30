@@ -28,7 +28,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [openaiApiKey, setOpenaiApiKey] = useState('');
   const [openaiModel, setOpenaiModel] = useState(config.openaiModel || 'gpt-4o-mini');
   const [geminiApiKey, setGeminiApiKey] = useState('');
-  const [geminiModel, setGeminiModel] = useState(config.geminiModel || 'gemini-2.5-flash');
+  const [geminiModel, setGeminiModel] = useState(config.geminiModel || 'gemini-3.5-flash-lite');
   const [ollamaBaseUrl, setOllamaBaseUrl] = useState(
     config.ollamaBaseUrl || 'http://localhost:11434'
   );
